@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join the queue · MeInQueue</title>
+<link rel="stylesheet" href="/css/app.css">
+<link rel="icon" href="/favicon.svg">
+</head>
+<body>
+<div id="site-header"></div>
+
+<main class="wrap">
+  <div class="row between">
+    <div>
+      <h1 id="org-name">Loading…</h1>
+      <p class="muted small" id="org-meta"></p>
+    </div>
+    <span class="pill"><span class="live-dot" id="live"></span> live</span>
+  </div>
+
+  <div id="page-error" class="notice error" hidden></div>
+
+  <div class="grid two">
+    <div class="card">
+      <h3>Take a token</h3>
+      <form id="join">
+        <div class="field">
+          <label for="name">Your name</label>
+          <input id="name" name="name" maxlength="60" autocomplete="name" required>
+        </div>
+        <div class="field">
+          <label for="phone">Phone number <span class="muted">(optional)</span></label>
+          <input id="phone" name="phone" type="tel" maxlength="20" autocomplete="tel">
+          <div class="hint">Only the staff can see this. It stops you being given two tokens by mistake.</div>
+        </div>
+        <div class="field" id="service-field">
+          <label for="service">What do you need?</label>
+          <select id="service" name="service"></select>
+        </div>
+        <div class="field">
+          <label for="notes">Anything the staff should know <span class="muted">(optional)</span></label>
+          <textarea id="notes" name="notes" maxlength="240"></textarea>
+        </div>
+        <div id="form-error" class="notice error" hidden></div>
+        <button class="primary block" type="submit" id="submit">Get my token</button>
+        <p class="hint small muted" id="book-link" hidden style="text-align:center;margin-bottom:0">
+          Rather come at a set time? <a href="#" id="book-href">Book a slot instead</a>.
+        </p>
+      </form>
+    </div>
+
+    <div>
+      <div class="card">
+        <h3>Right now</h3>
+        <div class="grid three" id="stats"></div>
+      </div>
+      <div class="card">
+        <h3>In line</h3>
+        <ul class="queue" id="queue"><li class="muted">Loading…</li></ul>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="site"><a href="/display/" id="display-link">Open the waiting-room display</a></footer>
+
+<script type="module">
+import { api, el, $, store, mountHeader, notice, waitLabel, live, bindLiveDot } from '/js/app.js';
+
+mountHeader();
+const slug = decodeURIComponent(location.pathname.split('/')[2] || '');
+bindLiveDot($('#live'));
+$('#display-link').href = `/display/${slug}`;
+$('#book-href').href = `/book/${slug}`;
+
+let board = null;
+
+function renderStats() {
+  const host = $('#stats');
+  host.textContent = '';
+  const stats = [
+    ['In line', board.stats.waitingCount],
+    ['Being served', board.stats.inProgressCount],
+    ['Next free in', waitLabel(board.stats.nextFreeInMinutes)],
+  ];
+  for (const [label, value] of stats) {
+    host.append(el('div', { class: 'stat' }, [
+      el('div', { class: 'value', text: String(value) }),
+      el('div', { class: 'label', text: label }),
+    ]));
+  }
+}
+
+function renderQueue() {
+  const host = $('#queue');
+  host.textContent = '';
+
+  for (const item of board.nowServing) {
+    host.append(el('li', {}, [
+      el('span', { class: 'tok', text: item.token }),
+      el('span', { class: 'who' }, [
+        el('div', { class: 'name', text: item.name }),
+        el('div', { class: 'meta', text: `${item.service}${item.counter ? ` · ${item.counter}` : ''}` }),
+      ]),
+      el('span', { class: `pill ${item.status === 'serving' ? 'good' : 'warn'}`, text: item.status === 'serving' ? 'In the chair' : 'Called' }),
+    ]));
+  }
+
+  if (!board.waiting.length && !board.nowServing.length) {
+    host.append(el('li', { class: 'muted', text: 'Nobody is waiting — you would be first.' }));
+    return;
+  }
+
+  for (const item of board.waiting) {
+    host.append(el('li', {}, [
+      el('span', { class: 'tok', text: item.token }),
+      el('span', { class: 'who' }, [
+        el('div', { class: 'name', text: item.name }),
+        el('div', { class: 'meta', text: `${item.service}${item.scheduledFor ? ` · booked ${item.scheduledFor}` : ''}` }),
+      ]),
+      el('span', { class: 'pill', text: `~${waitLabel(item.estimatedMinutes)}` }),
+    ]));
+  }
+}
+
+function renderOrg() {
+  const org = board.org;
+  document.title = `${org.name} · MeInQueue`;
+  $('#org-name').textContent = org.name;
+  $('#org-meta').textContent =
+    `${org.category === 'clinic' ? 'Clinic' : 'Shop'} · open ${org.opensAt}–${org.closesAt} · ` +
+    `${board.counters.open} of ${board.counters.total} ${org.category === 'clinic' ? 'doctors' : 'chairs'} working`;
+
+  const select = $('#service');
+  if (select.options.length !== board.services.length) {
+    select.textContent = '';
+    for (const service of board.services) {
+      select.append(el('option', { value: service.id, text: `${service.name} · about ${service.durationMinutes} min` }));
+    }
+  }
+  $('#service-field').hidden = board.services.length <= 1;
+  $('#book-link').hidden = org.kind === 'walkin';
+
+  const closed = !org.accepting;
+  $('#submit').disabled = closed;
+  $('#submit').textContent = closed ? 'Not taking tokens right now' : 'Get my token';
+}
+
+async function refresh() {
+  try {
+    board = await api.get(`/api/orgs/${encodeURIComponent(slug)}`);
+    notice($('#page-error'), '');
+    renderOrg();
+    renderStats();
+    renderQueue();
+  } catch (error) {
+    notice($('#page-error'), error.message);
+  }
+}
+
+$('#join').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = $('#submit');
+  button.disabled = true;
+  notice($('#form-error'), '');
+  try {
+    const { ticket } = await api.post(`/api/orgs/${encodeURIComponent(slug)}/join`, {
+      name: $('#name').value,
+      phone: $('#phone').value,
+      serviceId: $('#service').value || null,
+      notes: $('#notes').value,
+    });
+    store.rememberTicket(ticket.code, slug, board?.org?.name);
+    location.href = `/t/${ticket.code}`;
+  } catch (error) {
+    if (error.details && error.details.code) {
+      notice($('#form-error'), `${error.message}. Opening your existing token…`, 'info');
+      setTimeout(() => { location.href = `/t/${error.details.code}`; }, 1200);
+      return;
+    }
+    notice($('#form-error'), error.message);
+    button.disabled = false;
+  }
+});
+
+await refresh();
+live(slug, refresh);
+</script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book a slot · MeInQueue</title>
+<link rel="stylesheet" href="/css/app.css">
+<link rel="icon" href="/favicon.svg">
+</head>
+<body>
+<div id="site-header"></div>
+
+<main class="wrap">
+  <h1 id="org-name">Loading…</h1>
+  <p class="muted small" id="org-meta"></p>
+
+  <div id="page-error" class="notice error" hidden></div>
+
+  <form id="book">
+    <div class="card">
+      <h3>When would you like to come in?</h3>
+      <div class="grid two">
+        <div class="field">
+          <label for="service">What for?</label>
+          <select id="service" name="service"></select>
+        </div>
+        <div class="field">
+          <label for="date">Day</label>
+          <input id="date" name="date" type="date" required>
+        </div>
+      </div>
+      <label>Free slots</label>
+      <div class="slots" id="slots"><span class="muted small">Loading…</span></div>
+    </div>
+
+    <div class="card">
+      <h3>Who is coming?</h3>
+      <div class="grid two">
+        <div class="field">
+          <label for="name">Name</label>
+          <input id="name" name="name" maxlength="60" autocomplete="name" required>
+        </div>
+        <div class="field">
+          <label for="phone">Phone number <span class="muted">(optional)</span></label>
+          <input id="phone" name="phone" type="tel" maxlength="20" autocomplete="tel">
+        </div>
+      </div>
+      <div class="field">
+        <label for="notes">Reason for the visit <span class="muted">(optional)</span></label>
+        <textarea id="notes" name="notes" maxlength="240"></textarea>
+      </div>
+      <div id="form-error" class="notice error" hidden></div>
+      <button class="primary block" type="submit" id="submit" disabled>Pick a slot first</button>
+      <p class="hint small muted" style="text-align:center;margin-bottom:0">
+        Booked slots join the same live queue on the day, so you can still watch it move.
+        <a id="walkin-link" href="#">Or take a walk-in token now</a>.
+      </p>
+    </div>
+  </form>
+</main>
+
+<footer class="site">MeInQueue</footer>
+
+<script type="module">
+import { api, el, $, $$, store, mountHeader, notice } from '/js/app.js';
+
+mountHeader();
+const slug = decodeURIComponent(location.pathname.split('/')[2] || '');
+$('#walkin-link').href = `/join/${slug}`;
+
+let org = null;
+let chosen = null;
+
+function todayIn(timezone) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date());
+}
+
+async function loadOrg() {
+  const board = await api.get(`/api/orgs/${encodeURIComponent(slug)}`);
+  org = board.org;
+  document.title = `Book · ${org.name}`;
+  $('#org-name').textContent = org.name;
+  $('#org-meta').textContent = `Open ${org.opensAt}–${org.closesAt} · slots every ${org.slotMinutes} min · times shown in ${org.timezone}`;
+
+  const select = $('#service');
+  select.textContent = '';
+  for (const service of board.services) {
+    select.append(el('option', { value: service.id, text: `${service.name} · ${service.durationMinutes} min` }));
+  }
+  select.parentElement.hidden = board.services.length <= 1;
+
+  const date = $('#date');
+  const today = todayIn(org.timezone);
+  date.value = today;
+  date.min = today;
+}
+
+async function loadSlots() {
+  const host = $('#slots');
+  host.textContent = '';
+  host.append(el('span', { class: 'muted small', text: 'Loading…' }));
+  chosen = null;
+  syncSubmit();
+
+  const params = new URLSearchParams({ date: $('#date').value });
+  if ($('#service').value) params.set('serviceId', $('#service').value);
+
+  try {
+    const data = await api.get(`/api/orgs/${encodeURIComponent(slug)}/availability?${params}`);
+    host.textContent = '';
+    if (!data.slots.length) {
+      host.append(el('span', { class: 'muted small', text: 'Nothing free on that day. Try another date.' }));
+      return;
+    }
+    for (const slot of data.slots) {
+      host.append(el('button', {
+        type: 'button',
+        'aria-pressed': 'false',
+        text: slot.label,
+        onclick: (event) => {
+          for (const button of $$('#slots button')) button.setAttribute('aria-pressed', 'false');
+          event.currentTarget.setAttribute('aria-pressed', 'true');
+          chosen = slot.label;
+          syncSubmit();
+        },
+      }));
+    }
+  } catch (error) {
+    host.textContent = '';
+    notice($('#page-error'), error.message);
+  }
+}
+
+function syncSubmit() {
+  const button = $('#submit');
+  button.disabled = !chosen;
+  button.textContent = chosen ? `Book ${chosen}` : 'Pick a slot first';
+}
+
+$('#date').addEventListener('change', loadSlots);
+$('#service').addEventListener('change', loadSlots);
+
+$('#book').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!chosen) return;
+  $('#submit').disabled = true;
+  notice($('#form-error'), '');
+  try {
+    const { ticket } = await api.post(`/api/orgs/${encodeURIComponent(slug)}/appointments`, {
+      name: $('#name').value,
+      phone: $('#phone').value,
+      serviceId: $('#service').value || null,
+      notes: $('#notes').value,
+      date: $('#date').value,
+      time: chosen,
+    });
+    store.rememberTicket(ticket.code, slug, org?.name);
+    location.href = `/t/${ticket.code}`;
+  } catch (error) {
+    if (error.details && error.details.code) {
+      notice($('#form-error'), `${error.message}. Opening your existing booking…`, 'info');
+      setTimeout(() => { location.href = `/t/${error.details.code}`; }, 1200);
+      return;
+    }
+    notice($('#form-error'), error.message);
+    syncSubmit();
+    loadSlots();
+  }
+});
+
+try {
+  await loadOrg();
+  await loadSlots();
+} catch (error) {
+  notice($('#page-error'), error.message);
+}
+</script>
+</body>
+</html>

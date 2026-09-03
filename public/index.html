@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeInQueue — live queues and appointments</title>
+<meta name="description" content="One system for walk-in queues and appointments. Customers watch their token move up in real time.">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="icon" href="/favicon.svg"><rect width='32' height='32' rx='9' fill='%232f5bd8'/><text x='16' y='23' font-size='20' font-family='sans-serif' font-weight='700' fill='white' text-anchor='middle'>Q</text></svg>">
+</head>
+<body>
+<div id="site-header"></div>
+
+<main class="wrap">
+  <h1>Never guess how long the wait is.</h1>
+  <p class="lede">
+    One system for the barber down the road and the clinic across town. Walk in and take a token,
+    or book a slot ahead. Your place in line updates itself — when someone ahead cancels or gets
+    called, your number moves up and your estimated time drops.
+  </p>
+
+  <div class="card">
+    <h3>Open your queue</h3>
+    <form id="find" class="row" style="align-items: flex-end">
+      <div class="field" style="flex: 1 1 240px; margin: 0">
+        <label for="code">Token code or place link</label>
+        <input id="code" name="code" placeholder="e.g. K7QP2M4A or downtown-barbers" autocomplete="off" required>
+      </div>
+      <button class="primary" type="submit">Go</button>
+    </form>
+    <div id="find-error" class="notice error" hidden></div>
+    <p class="hint small muted" style="margin-bottom:0">
+      A token code is the 8-character code on your ticket. A place link is the shop's short name.
+    </p>
+  </div>
+
+  <section id="recent" hidden>
+    <h2>Your recent tokens</h2>
+    <div class="card"><ul class="queue" id="recent-list"></ul></div>
+  </section>
+
+  <section>
+    <h2>Places using MeInQueue</h2>
+    <div class="card" id="orgs"><p class="muted" style="margin:0">Loading…</p></div>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <div class="grid three">
+      <div class="card">
+        <h3>1. Take a token</h3>
+        <p class="muted small" style="margin:0">Scan the shop's link, type your name, pick what you came for. You get a token number and a live page — no app to install.</p>
+      </div>
+      <div class="card">
+        <h3>2. Watch it move</h3>
+        <p class="muted small" style="margin:0">Cancellations, no-shows and fast visits all shorten the line. Your position and estimated time recalculate the moment anything changes.</p>
+      </div>
+      <div class="card">
+        <h3>3. Or book a slot</h3>
+        <p class="muted small" style="margin:0">Clinics can hand out appointment times instead. Booked slots and walk-ins share one queue, ordered by when each person is actually due.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Running a shop or a clinic?</h2>
+    <div class="card row between">
+      <p class="muted" style="margin:0; flex:1 1 320px">
+        Set your place up in about a minute: services, chairs or doctors, opening hours. You get a
+        staff console, a customer link, and a wall display for the waiting room.
+      </p>
+      <a class="btn btn-primary" href="/new">Set up your place</a>
+    </div>
+  </section>
+</main>
+
+<footer class="site">MeInQueue · one queue, shared by everyone waiting in it</footer>
+
+<script type="module">
+import { api, el, $, store, mountHeader, notice } from '/js/app.js';
+
+mountHeader('Home');
+
+$('#find').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const value = $('#code').value.trim();
+  if (!value) return;
+  notice($('#find-error'), '');
+
+  const asCode = value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (/^[A-Z0-9]{8}$/.test(asCode)) {
+    try {
+      await api.get(`/api/tickets/${asCode}`);
+      location.href = `/t/${asCode}`;
+      return;
+    } catch { /* fall through and try it as a place name */ }
+  }
+
+  const slug = value.toLowerCase().replace(/^.*\//, '').replace(/[^a-z0-9-]/g, '');
+  try {
+    await api.get(`/api/orgs/${slug}`);
+    location.href = `/join/${slug}`;
+  } catch {
+    notice($('#find-error'), 'No token or place matched that. Check the code and try again.');
+  }
+});
+
+const recent = store.tickets();
+if (recent.length) {
+  $('#recent').hidden = false;
+  const list = $('#recent-list');
+  for (const item of recent) {
+    list.append(el('li', {}, [
+      el('span', { class: 'tok', text: item.code.slice(0, 4) }),
+      el('span', { class: 'who' }, [
+        el('div', { class: 'name', text: item.orgName || item.orgSlug }),
+        el('div', { class: 'meta', text: new Date(item.at).toLocaleString() }),
+      ]),
+      el('a', { class: 'btn tiny', href: `/t/${item.code}`, text: 'Open' }),
+    ]));
+  }
+}
+
+try {
+  const { orgs } = await api.get('/api/orgs');
+  const host = $('#orgs');
+  host.textContent = '';
+  if (!orgs.length) {
+    host.append(el('p', { class: 'muted', style: 'margin:0', text: 'No places yet — be the first to set one up.' }));
+  } else {
+    const list = el('ul', { class: 'queue' });
+    for (const org of orgs) {
+      list.append(el('li', {}, [
+        el('span', { class: 'who' }, [
+          el('div', { class: 'name', text: org.name }),
+          el('div', { class: 'meta', text: `${org.category === 'clinic' ? 'Clinic' : 'Shop'} · /${org.slug}` }),
+        ]),
+        el('a', { class: 'btn tiny', href: `/join/${org.slug}`, text: 'Queue' }),
+        org.kind !== 'walkin' ? el('a', { class: 'btn tiny', href: `/book/${org.slug}`, text: 'Book' }) : null,
+      ]));
+    }
+    host.append(list);
+  }
+} catch {
+  $('#orgs').textContent = 'Could not load the list of places.';
+}
+</script>
+</body>
+</html>

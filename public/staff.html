@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff console · MeInQueue</title>
+<link rel="stylesheet" href="/css/app.css">
+<link rel="icon" href="/favicon.svg">
+</head>
+<body>
+<div id="site-header"></div>
+
+<main class="wrap wide">
+  <section id="login-view" hidden>
+    <h1>Staff sign in</h1>
+    <p class="lede">Use the short name of your place and the staff passcode you chose when setting it up.</p>
+    <div class="card" style="max-width: 420px">
+      <form id="login">
+        <div class="field">
+          <label for="slug">Place</label>
+          <input id="slug" name="slug" placeholder="downtown-barbers" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label for="passcode">Staff passcode</label>
+          <input id="passcode" name="passcode" type="password" autocomplete="current-password" required>
+        </div>
+        <div id="login-error" class="notice error" hidden></div>
+        <button class="primary block" type="submit">Sign in</button>
+      </form>
+      <p class="hint small muted" style="margin-bottom:0">No place yet? <a href="/new">Set one up</a>.</p>
+    </div>
+  </section>
+
+  <section id="console-view" hidden>
+    <div class="row between">
+      <div>
+        <h1 id="org-name" style="margin-bottom:2px">…</h1>
+        <p class="muted small" id="org-meta" style="margin:0"></p>
+      </div>
+      <div class="row">
+        <span class="pill"><span class="live-dot" id="live"></span> live</span>
+        <button id="accepting" class="tiny">…</button>
+        <button id="signout" class="tiny ghost">Sign out</button>
+      </div>
+    </div>
+
+    <div id="page-error" class="notice error" hidden></div>
+
+    <div class="grid auto" id="stats" style="margin-top:16px"></div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="row">
+        <button id="call-next" class="primary">Call next in line</button>
+        <select id="call-counter" style="width:auto; min-width:160px"></select>
+        <span class="spacer"></span>
+        <a class="btn tiny ghost" id="display-link" href="#" target="_blank" rel="noopener">Waiting-room display</a>
+        <a class="btn tiny ghost" id="join-link" href="#" target="_blank" rel="noopener">Customer link</a>
+      </div>
+    </div>
+
+    <h2>At the counters</h2>
+    <div class="card"><div id="in-progress"></div></div>
+
+    <h2>Waiting <span class="pill" id="waiting-count">0</span></h2>
+    <div class="card"><div id="waiting"></div></div>
+
+    <h2>Booked for later</h2>
+    <div class="card"><div id="upcoming"></div></div>
+
+    <h2>Add someone at the desk</h2>
+    <div class="card">
+      <form id="walkin" class="grid two">
+        <div>
+          <div class="field">
+            <label for="w-name">Name</label>
+            <input id="w-name" maxlength="60" required>
+          </div>
+          <div class="field">
+            <label for="w-phone">Phone <span class="muted">(optional)</span></label>
+            <input id="w-phone" type="tel" maxlength="20">
+          </div>
+        </div>
+        <div>
+          <div class="field">
+            <label for="w-service">Service</label>
+            <select id="w-service"></select>
+          </div>
+          <div class="field">
+            <label for="w-notes">Notes <span class="muted">(optional)</span></label>
+            <input id="w-notes" maxlength="240">
+          </div>
+          <label class="row small" style="gap:8px">
+            <input type="checkbox" id="w-priority" style="width:auto"> Urgent — put at the front
+          </label>
+        </div>
+        <div id="walkin-error" class="notice error" hidden style="grid-column:1/-1"></div>
+        <button class="primary" type="submit" style="grid-column:1/-1">Add to queue</button>
+      </form>
+    </div>
+
+    <h2>Setup</h2>
+    <div class="grid two">
+      <div class="card">
+        <h3>Services</h3>
+        <div id="services"></div>
+        <form id="add-service" class="row" style="margin-top:12px">
+          <input id="s-name" placeholder="Service name" maxlength="50" required style="flex:2 1 140px">
+          <input id="s-duration" type="number" min="5" max="480" step="5" value="15" style="flex:1 1 90px" aria-label="Minutes">
+          <button class="tiny" type="submit">Add</button>
+        </form>
+      </div>
+      <div class="card">
+        <h3>Counters</h3>
+        <p class="muted small" style="margin-top:0">Turn one off when a chair is empty — waiting times recalculate for everyone.</p>
+        <div id="counters"></div>
+        <form id="add-counter" class="row" style="margin-top:12px">
+          <input id="c-name" placeholder="Chair 3 / Dr Rao" maxlength="40" required style="flex:2 1 140px">
+          <button class="tiny" type="submit">Add</button>
+        </form>
+      </div>
+      <div class="card" style="grid-column:1/-1">
+        <h3>Hours and mode</h3>
+        <form id="hours" class="grid auto">
+          <div class="field"><label for="o-open">Opens</label><input id="o-open" type="time" required></div>
+          <div class="field"><label for="o-close">Closes</label><input id="o-close" type="time" required></div>
+          <div class="field"><label for="o-slot">Slot length (min)</label><input id="o-slot" type="number" min="5" max="120" step="5" required></div>
+          <div class="field"><label for="o-kind">Mode</label>
+            <select id="o-kind">
+              <option value="walkin">Walk-in queue only</option>
+              <option value="appointment">Appointments only</option>
+              <option value="hybrid">Both</option>
+            </select>
+          </div>
+          <div class="field" style="grid-column:1/-1"><button class="primary" type="submit">Save</button></div>
+        </form>
+        <div id="hours-error" class="notice error" hidden></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site">MeInQueue staff console</footer>
+
+<script type="module">
+import { api, el, $, store, mountHeader, notice, waitLabel, live, bindLiveDot, ApiError } from '/js/app.js';
+
+mountHeader('Staff');
+bindLiveDot($('#live'));
+
+let data = null;
+let stopLive = null;
+
+/* ---------------------------------------------------------------- sign in */
+
+function showLogin(message) {
+  $('#login-view').hidden = false;
+  $('#console-view').hidden = true;
+  if (stopLive) { stopLive(); stopLive = null; }
+  if (message) notice($('#login-error'), message);
+  $('#slug').value = store.slug;
+}
+
+$('#login').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  notice($('#login-error'), '');
+  try {
+    const result = await api.post('/api/staff/login', {
+      slug: $('#slug').value.trim().toLowerCase(),
+      passcode: $('#passcode').value,
+    });
+    store.token = result.token;
+    store.slug = result.org.slug;
+    await boot();
+  } catch (error) {
+    notice($('#login-error'), error.message);
+  }
+});
+
+$('#signout').addEventListener('click', () => {
+  store.token = '';
+  showLogin('');
+});
+
+/* --------------------------------------------------------------- console */
+
+function ticketRow(ticket, buttons) {
+  return el('tr', {}, [
+    el('td', {}, [el('span', { class: 'tok', text: ticket.token })]),
+    el('td', {}, [
+      el('div', { class: 'name', text: ticket.name }),
+      el('div', { class: 'meta muted small', text: [ticket.service, ticket.phone, ticket.notes].filter(Boolean).join(' · ') }),
+    ]),
+    el('td', {}, [
+      ticket.priority ? el('span', { class: 'pill bad', text: 'Urgent' }) : null,
+      ticket.kind === 'appointment' ? el('span', { class: 'pill', text: ticket.scheduledFor }) : null,
+      ticket.counter ? el('span', { class: 'pill', text: ticket.counter }) : null,
+    ]),
+    el('td', { class: 'small muted' }, [
+      ticket.position ? `#${ticket.position} · ~${waitLabel(ticket.estimatedMinutes)}` : '',
+      el('div', {}, [`waiting ${waitLabel(ticket.waitedMinutes)}`]),
+    ]),
+    el('td', {}, [el('div', { class: 'actions' }, buttons)]),
+  ]);
+}
+
+function actionButton(label, ticketId, action, className = 'tiny') {
+  return el('button', {
+    class: className,
+    text: label,
+    onclick: async (event) => {
+      event.currentTarget.disabled = true;
+      try {
+        await api.post(`/api/staff/tickets/${ticketId}/${action}`, { counterId: $('#call-counter').value || null });
+        await refresh();
+      } catch (error) {
+        notice($('#page-error'), error.message);
+        event.currentTarget.disabled = false;
+      }
+    },
+  });
+}
+
+function table(host, tickets, buttonsFor, emptyText) {
+  host.textContent = '';
+  if (!tickets.length) {
+    host.append(el('p', { class: 'muted small', style: 'margin:0', text: emptyText }));
+    return;
+  }
+  const body = el('tbody', {}, tickets.map((ticket) => ticketRow(ticket, buttonsFor(ticket))));
+  host.append(el('table', {}, [
+    el('thead', {}, [el('tr', {}, [
+      el('th', { text: 'Token' }), el('th', { text: 'Customer' }),
+      el('th', { text: '' }), el('th', { text: 'Wait' }), el('th', { text: 'Actions' }),
+    ])]),
+    body,
+  ]));
+}
+
+function renderStats() {
+  const host = $('#stats');
+  host.textContent = '';
+  const stats = [
+    ['Waiting', data.stats.waiting],
+    ['At the counters', data.stats.inProgress],
+    ['Served today', data.stats.servedToday],
+    ['Average wait today', data.stats.averageWaitMinutes == null ? '—' : waitLabel(data.stats.averageWaitMinutes)],
+    ['No-shows', data.stats.noShowToday],
+    ['Cancelled', data.stats.cancelledToday],
+  ];
+  for (const [label, value] of stats) {
+    host.append(el('div', { class: 'stat' }, [
+      el('div', { class: 'value', text: String(value) }),
+      el('div', { class: 'label', text: label }),
+    ]));
+  }
+}
+
+function renderSetup() {
+  const services = $('#services');
+  services.textContent = '';
+  for (const service of data.services) {
+    services.append(el('div', { class: 'row', style: 'margin-bottom:8px' }, [
+      el('input', {
+        value: service.name, maxlength: 50, style: 'flex:2 1 120px',
+        onchange: (e) => saveService(service.id, { name: e.target.value }),
+      }),
+      el('input', {
+        type: 'number', min: 5, max: 480, step: 5, value: service.duration_minutes, style: 'flex:0 1 90px',
+        onchange: (e) => saveService(service.id, { durationMinutes: Number(e.target.value) }),
+      }),
+      el('button', {
+        class: `tiny ${service.active ? 'good' : ''}`,
+        text: service.active ? 'On' : 'Off',
+        onclick: () => saveService(service.id, { active: !service.active }),
+      }),
+    ]));
+  }
+
+  const counters = $('#counters');
+  counters.textContent = '';
+  for (const counter of data.counters) {
+    counters.append(el('div', { class: 'row', style: 'margin-bottom:8px' }, [
+      el('input', {
+        value: counter.name, maxlength: 40, style: 'flex:2 1 120px',
+        onchange: (e) => saveCounter(counter.id, { name: e.target.value }),
+      }),
+      el('button', {
+        class: `tiny ${counter.active ? 'good' : ''}`,
+        text: counter.active ? 'Working' : 'Closed',
+        onclick: () => saveCounter(counter.id, { active: !counter.active }),
+      }),
+    ]));
+  }
+
+  $('#o-open').value = data.org.opensAt;
+  $('#o-close').value = data.org.closesAt;
+  $('#o-slot').value = data.org.slotMinutes;
+  $('#o-kind').value = data.org.kind;
+
+  for (const [id, name] of [['#call-counter', 'counter'], ['#w-service', 'service']]) {
+    const select = $(id);
+    const current = select.value;
+    select.textContent = '';
+    if (name === 'counter') {
+      select.append(el('option', { value: '', text: 'Any free counter' }));
+      for (const counter of data.counters.filter((c) => c.active)) {
+        select.append(el('option', { value: counter.id, text: counter.name }));
+      }
+    } else {
+      for (const service of data.services.filter((s) => s.active)) {
+        select.append(el('option', { value: service.id, text: service.name }));
+      }
+    }
+    if (current) select.value = current;
+  }
+}
+
+function render() {
+  $('#login-view').hidden = true;
+  $('#console-view').hidden = false;
+
+  document.title = `${data.org.name} · Staff console`;
+  $('#org-name').textContent = data.org.name;
+  $('#org-meta').textContent = `/${data.org.slug} · ${data.today} · open ${data.org.opensAt}–${data.org.closesAt} · ${data.org.timezone}`;
+  $('#display-link').href = `/display/${data.org.slug}`;
+  $('#join-link').href = `/join/${data.org.slug}`;
+
+  const accepting = $('#accepting');
+  accepting.textContent = data.org.accepting ? 'Accepting tokens' : 'Paused — not accepting';
+  accepting.className = `tiny ${data.org.accepting ? 'good' : 'danger'}`;
+
+  $('#waiting-count').textContent = data.stats.waiting;
+  $('#call-next').disabled = data.stats.waiting === 0;
+
+  renderStats();
+
+  table($('#in-progress'), data.inProgress, (ticket) => [
+    ticket.status === 'called' ? actionButton('Started', ticket.id, 'start', 'tiny primary') : null,
+    actionButton('Done', ticket.id, 'done', 'tiny good'),
+    actionButton('No-show', ticket.id, 'no_show'),
+    actionButton('Back to queue', ticket.id, 'requeue'),
+  ].filter(Boolean), 'Nobody at a counter right now.');
+
+  table($('#waiting'), data.waiting, (ticket) => [
+    actionButton('Call', ticket.id, 'call', 'tiny primary'),
+    actionButton('Start now', ticket.id, 'start'),
+    actionButton('No-show', ticket.id, 'no_show'),
+    actionButton('Remove', ticket.id, 'cancel', 'tiny danger'),
+  ], 'The queue is empty.');
+
+  table($('#upcoming'), data.upcoming, (ticket) => [
+    actionButton('Cancel', ticket.id, 'cancel', 'tiny danger'),
+  ], 'No bookings for future days.');
+
+  renderSetup();
+}
+
+async function refresh() {
+  try {
+    data = await api.get('/api/staff/board');
+    notice($('#page-error'), '');
+    render();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      store.token = '';
+      showLogin('Your session expired. Sign in again.');
+      return;
+    }
+    notice($('#page-error'), error.message);
+  }
+}
+
+async function saveService(id, patch) {
+  try { await api.patch(`/api/staff/services/${id}`, patch); await refresh(); }
+  catch (error) { notice($('#page-error'), error.message); }
+}
+async function saveCounter(id, patch) {
+  try { await api.patch(`/api/staff/counters/${id}`, patch); await refresh(); }
+  catch (error) { notice($('#page-error'), error.message); }
+}
+
+$('#call-next').addEventListener('click', async () => {
+  try {
+    await api.post('/api/staff/call-next', { counterId: $('#call-counter').value || null });
+    await refresh();
+  } catch (error) { notice($('#page-error'), error.message); }
+});
+
+$('#accepting').addEventListener('click', async () => {
+  try { await api.patch('/api/staff/org', { accepting: !data.org.accepting }); await refresh(); }
+  catch (error) { notice($('#page-error'), error.message); }
+});
+
+$('#walkin').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  notice($('#walkin-error'), '');
+  try {
+    await api.post('/api/staff/tickets', {
+      name: $('#w-name').value,
+      phone: $('#w-phone').value,
+      serviceId: $('#w-service').value || null,
+      notes: $('#w-notes').value,
+      priority: $('#w-priority').checked,
+    });
+    event.target.reset();
+    await refresh();
+  } catch (error) { notice($('#walkin-error'), error.message); }
+});
+
+$('#add-service').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    await api.post('/api/staff/services', { name: $('#s-name').value, durationMinutes: Number($('#s-duration').value) });
+    event.target.reset();
+    $('#s-duration').value = 15;
+    await refresh();
+  } catch (error) { notice($('#page-error'), error.message); }
+});
+
+$('#add-counter').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    await api.post('/api/staff/counters', { name: $('#c-name').value });
+    event.target.reset();
+    await refresh();
+  } catch (error) { notice($('#page-error'), error.message); }
+});
+
+$('#hours').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  notice($('#hours-error'), '');
+  try {
+    await api.patch('/api/staff/org', {
+      opensAt: $('#o-open').value,
+      closesAt: $('#o-close').value,
+      slotMinutes: Number($('#o-slot').value),
+      kind: $('#o-kind').value,
+    });
+    await refresh();
+  } catch (error) { notice($('#hours-error'), error.message); }
+});
+
+async function boot() {
+  if (!store.token) { showLogin(''); return; }
+  await refresh();
+  if (data) {
+    if (stopLive) stopLive();
+    stopLive = live(data.org.slug, refresh, { pollMs: 15000 });
+  }
+}
+
+await boot();
+</script>
+</body>
+</html>

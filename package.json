@@ -1,0 +1,17 @@
+{
+  "name": "meinqueue",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A shared live-queue and appointment system for walk-in businesses and clinics.",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "seed": "node server/seed.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {}
+}

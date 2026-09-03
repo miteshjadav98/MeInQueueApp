@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Now serving · MeInQueue</title>
+<link rel="stylesheet" href="/css/app.css">
+<link rel="icon" href="/favicon.svg">
+</head>
+<body class="display">
+<main class="wrap">
+  <div class="row between" style="margin-bottom:18px">
+    <h1 id="org-name" style="margin:0">…</h1>
+    <span class="pill"><span class="live-dot" id="live"></span> <span id="clock"></span></span>
+  </div>
+
+  <div id="page-error" class="notice error" hidden></div>
+
+  <div class="serving-grid" id="serving"></div>
+
+  <h2 style="margin-top:32px">Next up</h2>
+  <div class="next-list" id="next"></div>
+
+  <p class="muted" id="footnote" style="margin-top:32px"></p>
+</main>
+
+<script type="module">
+import { api, el, $, notice, waitLabel, live, bindLiveDot } from '/js/app.js';
+
+const slug = decodeURIComponent(location.pathname.split('/')[2] || '');
+bindLiveDot($('#live'));
+
+let board = null;
+
+function renderClock() {
+  if (!board) return;
+  $('#clock').textContent = new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit', minute: '2-digit', timeZone: board.org.timezone,
+  }).format(new Date());
+}
+
+function render() {
+  document.title = `Now serving · ${board.org.name}`;
+  $('#org-name').textContent = board.org.name;
+
+  const serving = $('#serving');
+  serving.textContent = '';
+  if (!board.nowServing.length) {
+    serving.append(el('div', { class: 'slot' }, [
+      el('div', { class: 'num', text: '—' }),
+      el('div', { class: 'muted', text: 'No one is being served right now' }),
+    ]));
+  }
+  for (const item of board.nowServing) {
+    serving.append(el('div', { class: 'slot' }, [
+      el('div', { class: 'muted', text: item.counter || 'Counter' }),
+      el('div', { class: 'num', text: item.token }),
+      el('div', {}, [item.name]),
+      el('div', { class: 'muted', text: item.status === 'called' ? 'Please come forward' : item.service }),
+    ]));
+  }
+
+  const next = $('#next');
+  next.textContent = '';
+  const upcoming = board.waiting.slice(0, 8);
+  if (!upcoming.length) next.append(el('div', { class: 'muted', text: 'Nobody waiting.' }));
+  for (const item of upcoming) {
+    next.append(el('div', { class: 'n', text: String(item.token) }));
+  }
+
+  $('#footnote').textContent =
+    `${board.stats.waitingCount} waiting · longest wait about ${waitLabel(board.stats.longestWaitMinutes)} · ` +
+    `${board.counters.open} of ${board.counters.total} counters open`;
+  renderClock();
+}
+
+async function refresh() {
+  try {
+    board = await api.get(`/api/orgs/${encodeURIComponent(slug)}`);
+    notice($('#page-error'), '');
+    render();
+  } catch (error) {
+    notice($('#page-error'), error.message);
+  }
+}
+
+await refresh();
+live(slug, refresh, { pollMs: 15000 });
+setInterval(renderClock, 20000);
+</script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your token · MeInQueue</title>
+<link rel="stylesheet" href="/css/app.css">
+<link rel="icon" href="/favicon.svg">
+</head>
+<body>
+<div id="site-header"></div>
+
+<main class="wrap">
+  <div id="page-error" class="notice error" hidden></div>
+
+  <div class="card token-hero">
+    <div class="token"><small id="org-name">…</small><span id="token">–</span></div>
+    <div class="row" style="justify-content:center; margin-top:8px">
+      <span class="pill" id="status-pill">…</span>
+      <span class="pill" id="kind-pill" hidden></span>
+    </div>
+  </div>
+
+  <div class="card" id="live-card">
+    <div class="grid three">
+      <div class="stat"><div class="value" id="ahead">–</div><div class="label">People ahead of you</div></div>
+      <div class="stat"><div class="value" id="eta">–</div><div class="label">Estimated wait</div></div>
+      <div class="stat"><div class="value" id="at">–</div><div class="label">Likely start time</div></div>
+    </div>
+    <p class="muted small" id="explain" style="margin:14px 0 0"></p>
+  </div>
+
+  <div class="card" id="called-card" hidden>
+    <h3 style="margin:0 0 6px">It is your turn</h3>
+    <p class="muted" style="margin:0" id="called-text">Head to the counter.</p>
+  </div>
+
+  <div class="card">
+    <div class="row between">
+      <h3 style="margin:0">Ahead of you</h3>
+      <span class="pill"><span class="live-dot" id="live"></span> live</span>
+    </div>
+    <ul class="queue" id="ahead-list" style="margin-top:10px"></ul>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button id="notify" class="ghost">Alert me when I am next</button>
+      <a class="btn ghost" id="board-link" href="#">See the whole queue</a>
+      <span class="spacer"></span>
+      <button id="cancel" class="danger">I am leaving — free my spot</button>
+    </div>
+    <p class="hint small muted" style="margin: 12px 0 0">
+      Your token code is <strong id="code-text"></strong>. Bookmark this page to come back to it.
+      Cancelling moves everyone behind you up a place.
+    </p>
+  </div>
+</main>
+
+<footer class="site">MeInQueue</footer>
+
+<script type="module">
+import { api, el, $, store, mountHeader, notice, waitLabel, clockLabel, live, bindLiveDot, alerts, STATUS_LABEL, STATUS_TONE } from '/js/app.js';
+
+mountHeader();
+const code = decodeURIComponent(location.pathname.split('/')[2] || '').toUpperCase();
+bindLiveDot($('#live'));
+$('#code-text').textContent = code;
+
+let ticket = null;
+let board = null;
+let alerted = false;
+
+function renderTicket() {
+  const org = ticket.org;
+  document.title = `Token ${ticket.token} · ${org.name}`;
+  $('#org-name').textContent = org.name;
+  $('#token').textContent = ticket.token;
+  $('#board-link').href = `/join/${org.slug}`;
+
+  const pill = $('#status-pill');
+  pill.textContent = STATUS_LABEL[ticket.status] || ticket.status;
+  pill.className = `pill ${STATUS_TONE[ticket.status] || ''}`;
+
+  const kind = $('#kind-pill');
+  kind.hidden = ticket.kind !== 'appointment';
+  if (ticket.kind === 'appointment') kind.textContent = `Booked for ${ticket.scheduledFor}`;
+
+  const active = ['waiting', 'called', 'serving'].includes(ticket.status);
+  $('#live-card').hidden = ticket.status !== 'waiting';
+  $('#called-card').hidden = !(ticket.status === 'called' || ticket.status === 'serving');
+  $('#cancel').hidden = !active;
+  $('#notify').hidden = ticket.status !== 'waiting';
+
+  if (ticket.status === 'called') {
+    $('#called-text').textContent = ticket.counter
+      ? `Please go to ${ticket.counter}.` : 'Please head to the counter.';
+  } else if (ticket.status === 'serving') {
+    $('#called-text').textContent = ticket.counter
+      ? `You are with ${ticket.counter}.` : 'You are being served.';
+  }
+
+  if (ticket.status === 'waiting') {
+    $('#ahead').textContent = ticket.peopleAhead;
+    $('#eta').textContent = waitLabel(ticket.estimatedMinutes);
+    $('#at').textContent = clockLabel(ticket.estimatedStartAt, org.timezone);
+    $('#explain').textContent =
+      `Based on ${ticket.countersOpen} ${org.category === 'clinic' ? 'doctor' : 'chair'}${ticket.countersOpen === 1 ? '' : 's'} working` +
+      ` and how long recent visits actually took. It updates on its own whenever the queue changes.`;
+  }
+
+  if (!alerted && (ticket.status === 'called' || (ticket.status === 'waiting' && ticket.peopleAhead === 0))) {
+    alerted = true;
+    alerts.fire(`Token ${ticket.token} — you are next`, `${org.name}: please head over.`);
+  }
+  if (ticket.peopleAhead > 0) alerted = false;
+}
+
+function renderAhead() {
+  const host = $('#ahead-list');
+  host.textContent = '';
+  if (!board) return;
+
+  for (const item of board.nowServing) {
+    host.append(el('li', {}, [
+      el('span', { class: 'tok', text: item.token }),
+      el('span', { class: 'who' }, [
+        el('div', { class: 'name', text: item.name }),
+        el('div', { class: 'meta', text: item.counter ? `Now at ${item.counter}` : 'Being served now' }),
+      ]),
+      el('span', { class: 'pill good', text: 'Now' }),
+    ]));
+  }
+
+  const ahead = board.waiting.filter((item) => item.token !== ticket.token && item.position <= (ticket.position || 0));
+  for (const item of ahead) {
+    host.append(el('li', {}, [
+      el('span', { class: 'tok', text: item.token }),
+      el('span', { class: 'who' }, [
+        el('div', { class: 'name', text: item.name }),
+        el('div', { class: 'meta', text: item.service }),
+      ]),
+      el('span', { class: 'pill', text: `~${waitLabel(item.estimatedMinutes)}` }),
+    ]));
+  }
+
+  if (!host.children.length) {
+    host.append(el('li', { class: 'muted', text: 'Nobody ahead of you.' }));
+  }
+}
+
+async function refresh() {
+  try {
+    const response = await api.get(`/api/tickets/${encodeURIComponent(code)}`);
+    ticket = response.ticket;
+    notice($('#page-error'), '');
+    store.rememberTicket(ticket.code, ticket.org.slug, ticket.org.name);
+    renderTicket();
+    board = await api.get(`/api/orgs/${encodeURIComponent(ticket.org.slug)}`);
+    renderAhead();
+  } catch (error) {
+    notice($('#page-error'), error.message);
+  }
+}
+
+$('#cancel').addEventListener('click', async () => {
+  if (!confirm('Give up your place in the queue?')) return;
+  try {
+    const response = await api.post(`/api/tickets/${encodeURIComponent(code)}/cancel`);
+    ticket = response.ticket;
+    renderTicket();
+    notice($('#page-error'), 'Your spot has been released. Everyone behind you moved up.', 'ok');
+  } catch (error) {
+    notice($('#page-error'), error.message);
+  }
+});
+
+$('#notify').addEventListener('click', async () => {
+  const granted = await alerts.enable();
+  $('#notify').textContent = granted ? 'Alerts are on' : 'Alerts blocked by your browser';
+  $('#notify').disabled = true;
+  if (granted) alerts.fire('Alerts on', 'We will ping you when it is nearly your turn.');
+});
+
+await refresh();
+if (ticket) live(ticket.org.slug, refresh, { pollMs: 15000 });
+setInterval(() => {
+  if (ticket && ticket.status === 'waiting' && ticket.estimatedStartAt) {
+    const minutes = Math.max(0, Math.round((ticket.estimatedStartAt - Date.now()) / 60000));
+    $('#eta').textContent = waitLabel(minutes);
+  }
+}, 15000);
+</script>
+</body>
+</html>

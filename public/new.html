@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up your place · MeInQueue</title>
+<link rel="stylesheet" href="/css/app.css">
+<link rel="icon" href="/favicon.svg">
+</head>
+<body>
+<div id="site-header"></div>
+
+<main class="wrap">
+  <section id="form-view">
+    <h1>Set up your place</h1>
+    <p class="lede">A minute of setup gives you a customer link, a staff console and a waiting-room display.</p>
+
+    <form id="create">
+      <div class="card">
+        <h3>The basics</h3>
+        <div class="grid two">
+          <div class="field">
+            <label for="name">Name of the place</label>
+            <input id="name" maxlength="60" placeholder="Downtown Barbers" required>
+          </div>
+          <div class="field">
+            <label for="category">What kind of place is it?</label>
+            <select id="category">
+              <option value="shop">Shop or salon</option>
+              <option value="clinic">Clinic or hospital</option>
+              <option value="other">Something else</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="kind">How do customers come in?</label>
+            <select id="kind">
+              <option value="walkin">Walk in and take a token</option>
+              <option value="appointment">Book a slot in advance</option>
+              <option value="hybrid" selected>Both</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="timezone">Time zone</label>
+            <input id="timezone" maxlength="60">
+          </div>
+          <div class="field">
+            <label for="opens">Opens</label>
+            <input id="opens" type="time" value="09:00" required>
+          </div>
+          <div class="field">
+            <label for="closes">Closes</label>
+            <input id="closes" type="time" value="19:00" required>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Services</h3>
+        <p class="muted small" style="margin-top:0">How long each one usually takes. Waiting times start from these and then correct themselves as real visits finish.</p>
+        <div id="services"></div>
+        <button type="button" class="tiny" id="add-service">Add another service</button>
+      </div>
+
+      <div class="card">
+        <h3>Counters</h3>
+        <div class="grid two">
+          <div class="field">
+            <label for="counters">How many people serve at once?</label>
+            <input id="counters" type="number" min="1" max="20" value="2" required>
+            <div class="hint">Chairs in a salon, doctors in a clinic. You can name them later.</div>
+          </div>
+          <div class="field">
+            <label for="slot">Booking slot length (minutes)</label>
+            <input id="slot" type="number" min="5" max="120" step="5" value="15" required>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Staff passcode</h3>
+        <div class="field">
+          <label for="passcode">Choose a passcode for your staff console</label>
+          <input id="passcode" type="password" minlength="4" maxlength="60" required autocomplete="new-password">
+          <div class="hint">Anyone with this can call customers and change your settings. Keep it to your team.</div>
+        </div>
+        <div id="error" class="notice error" hidden></div>
+        <button class="primary block" type="submit" id="submit">Create my place</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="done-view" hidden>
+    <h1>You are live</h1>
+    <p class="lede" id="done-name"></p>
+    <div class="card">
+      <h3>Share these</h3>
+      <ul class="queue" id="links"></ul>
+    </div>
+    <div class="card">
+      <p class="muted small" style="margin:0">
+        Print the customer link as a QR code and stick it by the door — that is all a customer needs.
+        Keep your staff passcode safe; there is no way to recover it.
+      </p>
+    </div>
+    <a class="btn btn-primary" id="go-staff" href="/staff">Open the staff console</a>
+  </section>
+</main>
+
+<footer class="site">MeInQueue</footer>
+
+<script type="module">
+import { api, el, $, $$, store, mountHeader, notice } from '/js/app.js';
+
+mountHeader('For business');
+
+$('#timezone').value = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+function serviceRow(name = '', minutes = 15) {
+  return el('div', { class: 'row', style: 'margin-bottom:8px' }, [
+    el('input', { class: 's-name', value: name, maxlength: 50, placeholder: 'Haircut', style: 'flex:2 1 140px' }),
+    el('input', { class: 's-mins', type: 'number', min: 5, max: 480, step: 5, value: minutes, style: 'flex:0 1 100px', 'aria-label': 'Minutes' }),
+    el('button', { type: 'button', class: 'tiny ghost', text: 'Remove', onclick: (e) => e.currentTarget.parentElement.remove() }),
+  ]);
+}
+
+const services = $('#services');
+services.append(serviceRow('Haircut', 20), serviceRow('Haircut and beard', 35));
+$('#add-service').addEventListener('click', () => services.append(serviceRow()));
+
+$('#category').addEventListener('change', (event) => {
+  if (event.target.value !== 'clinic') return;
+  services.textContent = '';
+  services.append(serviceRow('General consultation', 15), serviceRow('Follow-up', 10));
+});
+
+$('#create').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('#submit').disabled = true;
+  notice($('#error'), '');
+
+  const payload = {
+    name: $('#name').value,
+    category: $('#category').value,
+    kind: $('#kind').value,
+    timezone: $('#timezone').value,
+    opensAt: $('#opens').value,
+    closesAt: $('#closes').value,
+    slotMinutes: Number($('#slot').value),
+    counterCount: Number($('#counters').value),
+    passcode: $('#passcode').value,
+    services: $$('#services .row').map((row) => ({
+      name: row.querySelector('.s-name').value,
+      durationMinutes: Number(row.querySelector('.s-mins').value),
+    })).filter((service) => service.name.trim()),
+  };
+
+  try {
+    const result = await api.post('/api/orgs', payload);
+    store.token = result.token;
+    store.slug = result.org.slug;
+
+    $('#form-view').hidden = true;
+    $('#done-view').hidden = false;
+    $('#done-name').textContent = `${result.org.name} is set up. Its short name is “${result.org.slug}”.`;
+
+    const base = location.origin;
+    const links = [
+      ['Customer queue link', `${base}/join/${result.org.slug}`],
+      ['Booking link', `${base}/book/${result.org.slug}`],
+      ['Waiting-room display', `${base}/display/${result.org.slug}`],
+      ['Staff console', `${base}/staff`],
+    ];
+    const host = $('#links');
+    for (const [label, url] of links) {
+      host.append(el('li', {}, [
+        el('span', { class: 'who' }, [
+          el('div', { class: 'name', text: label }),
+          el('div', { class: 'meta', text: url }),
+        ]),
+        el('a', { class: 'btn tiny', href: url, target: '_blank', rel: 'noopener', text: 'Open' }),
+        el('button', {
+          class: 'tiny', text: 'Copy',
+          onclick: async (e) => {
+            await navigator.clipboard.writeText(url);
+            e.currentTarget.textContent = 'Copied';
+          },
+        }),
+      ]));
+    }
+  } catch (error) {
+    notice($('#error'), error.message);
+    $('#submit').disabled = false;
+  }
+});
+</script>
+</body>
+</html>
