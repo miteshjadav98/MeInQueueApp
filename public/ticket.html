@@ -72,9 +72,10 @@ $('#code-text').textContent = code;
 
 const copyButton = $('#copy-code');
 const copyStatus = $('#copy-status');
+let copying = false;
 copyButton.addEventListener('click', async () => {
-  if (copyButton.hidden || copyButton.disabled) return;
-  copyButton.disabled = true;
+  if (copyButton.hidden || copying) return;
+  copying = true;
   copyStatus.textContent = '';
   try {
     await navigator.clipboard.writeText($('#code-text').textContent);
@@ -82,7 +83,7 @@ copyButton.addEventListener('click', async () => {
   } catch {
     copyStatus.textContent = 'Select the code and copy it manually.';
   } finally {
-    copyButton.disabled = false;
+    copying = false;
   }
 });
 

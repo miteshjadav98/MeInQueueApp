@@ -39,6 +39,7 @@ test('copy writes just the visible code on activation and announces only after s
   assert.deepEqual(writes, []);
   assert.equal($('#copy-code').hidden, false);
   const click = $('#copy-code').click();
+  await $('#copy-code').click();
   assert.deepEqual(writes, ['ABCD1234']);
   assert.equal($('#copy-status').textContent, '');
   pending.resolve();
@@ -58,6 +59,6 @@ test('unavailable or denied clipboard leaves the code visible with a manual copy
     assert.equal($('#code-text').textContent, 'ABCD1234');
     assert.match($('#copy-status').textContent, /manually/i);
     assert.doesNotMatch($('#copy-status').textContent, /copied/i);
-    assert.equal($('#copy-code').disabled, false);
+    assert.ok(!$('#copy-code').disabled);
   }
 });
