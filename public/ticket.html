@@ -51,7 +51,10 @@
       <button id="cancel" class="danger">I am leaving — free my spot</button>
     </div>
     <p class="hint small muted" style="margin: 12px 0 0">
-      Your token code is <strong id="code-text"></strong>. Bookmark this page to come back to it.
+      Your token code is <strong id="code-text"></strong>.
+      <button type="button" class="tiny ghost" id="copy-code" hidden>Copy code</button>
+      <span id="copy-status" role="status"></span>
+      Bookmark this page to come back to it.
       Cancelling moves everyone behind you up a place.
     </p>
   </div>
@@ -66,6 +69,23 @@ mountHeader();
 const code = decodeURIComponent(location.pathname.split('/')[2] || '').toUpperCase();
 bindLiveDot($('#live'));
 $('#code-text').textContent = code;
+
+const copyButton = $('#copy-code');
+const copyStatus = $('#copy-status');
+let copying = false;
+copyButton.addEventListener('click', async () => {
+  if (copyButton.hidden || copying) return;
+  copying = true;
+  copyStatus.textContent = '';
+  try {
+    await navigator.clipboard.writeText($('#code-text').textContent);
+    copyStatus.textContent = 'Code copied.';
+  } catch {
+    copyStatus.textContent = 'Select the code and copy it manually.';
+  } finally {
+    copying = false;
+  }
+});
 
 let ticket = null;
 let board = null;
@@ -156,6 +176,7 @@ async function refresh() {
     notice($('#page-error'), '');
     store.rememberTicket(ticket.code, ticket.org.slug, ticket.org.name);
     renderTicket();
+    copyButton.hidden = false;
     board = await api.get(`/api/orgs/${encodeURIComponent(ticket.org.slug)}`);
     renderAhead();
   } catch (error) {
