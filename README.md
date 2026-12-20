@@ -134,3 +134,9 @@ Deliberately not built yet, in rough order of how much they would matter:
   range that applies every day.
 - **SQLite in one process.** Fine for a shop or a clinic; a chain with many
   branches on one deployment would want Postgres and a shared event bus.
+
+## PR checks and disposable previews
+
+GitHub Actions runs the test suite against the PR head on open, reopen and push. Add the `preview` label to request a fresh seeded preview after tests pass. Each new push while labeled repeats the check. Inspect **Actions → PR validation → Smoke test disposable preview**. Remove the label to stop requesting previews. The runner checks the home, join and ticket pages, seeded API and alert module over HTTP, then destroys its temporary database. The runner has no public URL.
+
+For interactive QA on a reviewed checkout, run `npm run preview` with Node 24. Open the printed loopback link and use synthetic data only. Each launch uses a separate database, session secret and random port. Stop with Ctrl+C or wait 30 minutes. Run `npm run preview:check` for a one-shot check. These checks do not grant merge approval.

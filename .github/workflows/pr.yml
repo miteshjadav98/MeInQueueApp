@@ -1,0 +1,25 @@
+name: PR validation
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.event.action != 'labeled' || github.event.label.name == 'preview'
+    name: Tests and requested preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: npm test
+      - name: Smoke test disposable preview
+        if: contains(github.event.pull_request.labels.*.name, 'preview')
+        run: npm run preview:check
