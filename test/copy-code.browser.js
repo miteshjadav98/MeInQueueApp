@@ -1,0 +1,54 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { chromium } = require('playwright-core');
+
+test('keyboard copy, permission fallback and cancellation in Chrome', { timeout: 45000 }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'queue-browser-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  process.env.DB_PATH = path.join(dir, 'queue.db');
+  process.env.SESSION_SECRET = 'browser-test';
+  const server = require('../server/index');
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ baseURL: origin });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+  const page = await context.newPage();
+  page.setDefaultTimeout(7000);
+  const created = await context.request.post('/api/orgs', { data: {
+    name: 'Demo Shop', category: 'shop', kind: 'hybrid', timezone: 'Asia/Kolkata',
+    opensAt: '09:00', closesAt: '19:00', slotMinutes: 15, counterCount: 1,
+    passcode: 'demo1234', services: [{ name: 'Cut', durationMinutes: 20 }],
+  } });
+  assert.equal(created.status(), 201);
+  const joined = await context.request.post('/api/orgs/demo-shop/join', { data: { name: 'Test Customer' } });
+  const { ticket } = await joined.json();
+  await page.goto('/t/' + ticket.code, { waitUntil: 'domcontentloaded' });
+  const button = page.getByRole('button', { name: 'Copy code' });
+  await page.locator('#cancel').focus();
+  await page.keyboard.press('Tab');
+  const focused = () => button.evaluate(el => el === document.activeElement);
+  assert.ok(await focused(), 'Tab reaches Copy code');
+  await page.keyboard.press('Enter');
+  await page.getByText('Code copied.', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), ticket.code);
+
+  assert.ok(await focused(), 'Copy keeps keyboard focus');
+  const session = await context.newCDPSession(page);
+  await session.send('Browser.setPermission', {
+    permission: { name: 'clipboard-write', allowWithoutGesture: false },
+    setting: 'denied', origin, browserContextId: (await session.send('Target.getTargetInfo')).targetInfo.browserContextId,
+  });
+  await page.keyboard.press('Space');
+  await page.getByText(/copy it manually/).waitFor();
+  assert.equal(await page.locator('#code-text').innerText(), ticket.code);
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#cancel').click();
+  await page.getByText('Cancelled', { exact: true }).waitFor();
+});

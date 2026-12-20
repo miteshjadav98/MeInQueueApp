@@ -32,7 +32,7 @@ the staff passcode `demo1234`.
 | `/staff` | Staff console: call, start, finish, no-show, settings |
 | `/display/<place>` | Waiting-room screen for a TV |
 
-Run the tests with `npm test` (25 tests: queue arithmetic and the HTTP API).
+Run `npm test` for queue, API and ticket page tests. With Google Chrome installed, run `bash test/browser.sh` for the keyboard copy, clipboard permission and cancellation checks. The script installs Playwright Core in a temporary directory and uses a disposable database. GitHub Actions runs both checks on pull requests.
 
 ## How the wait is estimated
 
