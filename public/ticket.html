@@ -147,17 +147,23 @@ function renderAhead() {
   }
 }
 
+// Polling and live events can overlap. Only the newest request may render.
+let generation = 0;
 async function refresh() {
+  const request = ++generation;
   try {
     const response = await api.get(`/api/tickets/${encodeURIComponent(code)}`);
+    if (request !== generation) return;
     ticket = response.ticket;
     notice($('#page-error'), '');
     store.rememberTicket(ticket.code, ticket.org.slug, ticket.org.name);
     renderTicket();
-    board = await api.get(`/api/orgs/${encodeURIComponent(ticket.org.slug)}`);
+    const latestBoard = await api.get(`/api/orgs/${encodeURIComponent(ticket.org.slug)}`);
+    if (request !== generation) return;
+    board = latestBoard;
     renderAhead();
   } catch (error) {
-    notice($('#page-error'), error.message);
+    if (request === generation) notice($('#page-error'), error.message);
   }
 }
 
@@ -165,6 +171,7 @@ $('#cancel').addEventListener('click', async () => {
   if (!confirm('Give up your place in the queue?')) return;
   try {
     const response = await api.post(`/api/tickets/${encodeURIComponent(code)}/cancel`);
+    generation++;
     ticket = response.ticket;
     renderTicket();
     notice($('#page-error'), 'Your spot has been released. Everyone behind you moved up.', 'ok');

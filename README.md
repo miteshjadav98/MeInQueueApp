@@ -32,7 +32,7 @@ the staff passcode `demo1234`.
 | `/staff` | Staff console: call, start, finish, no-show, settings |
 | `/display/<place>` | Waiting-room screen for a TV |
 
-Run the tests with `npm test` (25 tests: queue arithmetic and the HTTP API).
+Run the tests with `npm test` (queue arithmetic, HTTP API, opt-in alerts and live refresh ordering).
 
 ## How the wait is estimated
 
@@ -71,7 +71,7 @@ server/
   auth.js      signed staff sessions (HMAC)
   time.js      time-zone arithmetic without a dependency
   seed.js      demo data
-public/        one HTML file per page, one shared ES module, one stylesheet
+public/        one HTML file per page, shared UI and queue alert modules, one stylesheet
 ```
 
 ### Privacy
@@ -123,8 +123,8 @@ so events are not held back.
 
 Deliberately not built yet, in rough order of how much they would matter:
 
-- **SMS.** The ticket page can raise a browser notification and a beep when it is
-  nearly your turn, but nothing texts you if you close the tab. A provider hook in
+- **SMS.** Enable alerts on each ticket page to receive a browser notification and beep
+  when you are next and a separate alert when called. Closing the tab ends alerts. A provider hook in
   `service.js:setStatus` is the natural place for it.
 - **One passcode per place**, so there is no record of which member of staff called
   whom. Per-staff accounts would also let the console show who is at which counter.
