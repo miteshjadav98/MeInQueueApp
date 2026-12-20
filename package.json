@@ -11,7 +11,8 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "seed": "node server/seed.js",
-    "test": "node --test test/*.test.js"
-  },
-  "dependencies": {}
+    "test": "node --test test/*.test.js",
+    "preview": "node scripts/preview.js",
+    "preview:check": "node scripts/preview.js --check"
+  }
 }

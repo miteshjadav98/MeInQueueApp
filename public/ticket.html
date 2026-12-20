@@ -60,6 +60,7 @@
 <footer class="site">MeInQueue</footer>
 
 <script type="module">
+import { queueAlerts } from '/js/queue-alerts.mjs';
 import { api, el, $, store, mountHeader, notice, waitLabel, clockLabel, live, bindLiveDot, alerts, STATUS_LABEL, STATUS_TONE } from '/js/app.js';
 
 mountHeader();
@@ -69,7 +70,8 @@ $('#code-text').textContent = code;
 
 let ticket = null;
 let board = null;
-let alerted = false;
+const notifications = queueAlerts(alerts, () =>
+  'Notification' in window && Notification.permission === 'granted');
 
 function renderTicket() {
   const org = ticket.org;
@@ -109,11 +111,7 @@ function renderTicket() {
       ` and how long recent visits actually took. It updates on its own whenever the queue changes.`;
   }
 
-  if (!alerted && (ticket.status === 'called' || (ticket.status === 'waiting' && ticket.peopleAhead === 0))) {
-    alerted = true;
-    alerts.fire(`Token ${ticket.token} — you are next`, `${org.name}: please head over.`);
-  }
-  if (ticket.peopleAhead > 0) alerted = false;
+  notifications.update(ticket);
 }
 
 function renderAhead() {
@@ -149,17 +147,23 @@ function renderAhead() {
   }
 }
 
+// Polling and live events can overlap. Only the newest request may render.
+let generation = 0;
 async function refresh() {
+  const request = ++generation;
   try {
     const response = await api.get(`/api/tickets/${encodeURIComponent(code)}`);
+    if (request !== generation) return;
     ticket = response.ticket;
     notice($('#page-error'), '');
     store.rememberTicket(ticket.code, ticket.org.slug, ticket.org.name);
     renderTicket();
-    board = await api.get(`/api/orgs/${encodeURIComponent(ticket.org.slug)}`);
+    const latestBoard = await api.get(`/api/orgs/${encodeURIComponent(ticket.org.slug)}`);
+    if (request !== generation) return;
+    board = latestBoard;
     renderAhead();
   } catch (error) {
-    notice($('#page-error'), error.message);
+    if (request === generation) notice($('#page-error'), error.message);
   }
 }
 
@@ -167,6 +171,7 @@ $('#cancel').addEventListener('click', async () => {
   if (!confirm('Give up your place in the queue?')) return;
   try {
     const response = await api.post(`/api/tickets/${encodeURIComponent(code)}/cancel`);
+    generation++;
     ticket = response.ticket;
     renderTicket();
     notice($('#page-error'), 'Your spot has been released. Everyone behind you moved up.', 'ok');
@@ -176,10 +181,10 @@ $('#cancel').addEventListener('click', async () => {
 });
 
 $('#notify').addEventListener('click', async () => {
-  const granted = await alerts.enable();
-  $('#notify').textContent = granted ? 'Alerts are on' : 'Alerts blocked by your browser';
   $('#notify').disabled = true;
-  if (granted) alerts.fire('Alerts on', 'We will ping you when it is nearly your turn.');
+  const granted = await notifications.enable();
+  $('#notify').textContent = granted ? 'Alerts are on' : 'Alerts blocked by your browser';
+  if (granted && ticket) notifications.update(ticket);
 });
 
 await refresh();
