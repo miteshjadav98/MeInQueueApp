@@ -41,4 +41,3 @@ test('late ticket reads cannot repeat called alerts or undo cancellation', async
   await inFlight;
   assert.equal(messages.length, 1);
 });
-
