@@ -48,6 +48,8 @@ test('keyboard copy, permission fallback and cancellation in Chrome', { timeout:
   await page.keyboard.press('Space');
   await page.getByText(/copy it manually/).waitFor();
   assert.equal(await page.locator('#code-text').innerText(), ticket.code);
+  assert.equal(await page.evaluate(() => window.getSelection().toString()), ticket.code);
+  assert.ok(await focused(), 'Manual copying keeps keyboard focus');
   page.once('dialog', dialog => dialog.accept());
   await page.locator('#cancel').click();
   await page.getByText('Cancelled', { exact: true }).waitFor();
