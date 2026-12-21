@@ -79,6 +79,7 @@ export function notice(target, message, kind = 'error') {
 export function waitLabel(minutes) {
   if (minutes == null) return '—';
   if (minutes <= 0) return 'Now';
+  minutes = Math.ceil(minutes);
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
