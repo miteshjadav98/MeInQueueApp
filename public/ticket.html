@@ -82,6 +82,13 @@ copyButton.addEventListener('click', async () => {
     copyStatus.textContent = 'Code copied.';
   } catch {
     copyStatus.textContent = 'Select the code and copy it manually.';
+    const selection = document.getSelection?.();
+    if (selection?.selectAllChildren) {
+      selection.selectAllChildren($('#code-text'));
+      if (selection.toString() === $('#code-text').textContent) {
+        copyStatus.textContent = 'Code selected. You can copy it manually.';
+      }
+    }
   } finally {
     copying = false;
   }
