@@ -29,6 +29,21 @@ test('keyboard copy, permission fallback and cancellation in Chrome', { timeout:
   assert.equal(created.status(), 201);
   const joined = await context.request.post('/api/orgs/demo-shop/join', { data: { name: 'Test Customer' } });
   const { ticket } = await joined.json();
+  await t.test('home lookup accepts pasted links, plain slugs and ticket codes', async () => {
+    for (const value of [origin + '/join/demo-shop/', origin + '/join/demo-shop///', 'demo-shop']) {
+      await page.goto('/');
+      await page.fill('#code', value);
+      await page.press('#code', 'Enter');
+      await page.waitForURL('/join/demo-shop', { waitUntil: 'domcontentloaded' });
+    }
+    await page.goto('/');
+    await page.fill('#code', 'missing-place/');
+    await page.press('#code', 'Enter');
+    await page.locator('#find-error').waitFor({ state: 'visible' });
+    await page.fill('#code', ticket.code);
+    await page.press('#code', 'Enter');
+    await page.waitForURL('/t/' + ticket.code, { waitUntil: 'domcontentloaded' });
+  });
   await page.goto('/t/' + ticket.code, { waitUntil: 'domcontentloaded' });
   const button = page.getByRole('button', { name: 'Copy code' });
   await page.locator('#cancel').focus();

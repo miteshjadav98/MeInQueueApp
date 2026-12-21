@@ -96,7 +96,7 @@ $('#find').addEventListener('submit', async (event) => {
     } catch { /* fall through and try it as a place name */ }
   }
 
-  const slug = value.toLowerCase().replace(/^.*\//, '').replace(/[^a-z0-9-]/g, '');
+  const slug = value.toLowerCase().replace(/\/+$/, '').replace(/^.*\//, '').replace(/[^a-z0-9-]/g, '');
   try {
     await api.get(`/api/orgs/${slug}`);
     location.href = `/join/${slug}`;
