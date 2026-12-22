@@ -30,7 +30,11 @@ test('keyboard copy, permission fallback and cancellation in Chrome', { timeout:
   const joined = await context.request.post('/api/orgs/demo-shop/join', { data: { name: 'Test Customer' } });
   const { ticket } = await joined.json();
   await t.test('home lookup accepts pasted links, plain slugs and ticket codes', async () => {
-    for (const value of [origin + '/join/demo-shop/', origin + '/join/demo-shop///', 'demo-shop']) {
+    for (const value of [
+      origin + '/join/demo-shop/', origin + '/join/demo-shop///', 'demo-shop',
+      origin + '/join/demo-shop/?from=share/invite',
+      origin + '/join/demo-shop#details/map',
+    ]) {
       await page.goto('/');
       await page.fill('#code', value);
       await page.press('#code', 'Enter');
