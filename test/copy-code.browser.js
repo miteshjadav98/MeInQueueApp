@@ -44,6 +44,40 @@ test('keyboard copy, permission fallback and cancellation in Chrome', { timeout:
     await page.fill('#code', 'missing-place/');
     await page.press('#code', 'Enter');
     await page.locator('#find-error').waitFor({ state: 'visible' });
+    const error = page.locator('#find-error');
+    const lookups = [];
+    const track = req => {
+      if (/\/api\/(orgs|tickets)\//.test(req.url())) lookups.push(req.url());
+    };
+    page.on('request', track);
+    await page.fill('#code', 'still-missing');
+    assert.equal(await error.isVisible(), false);
+    assert.equal(await error.textContent(), '');
+    assert.deepEqual(lookups, []);
+    page.off('request', track);
+    await page.press('#code', 'Enter');
+    await error.waitFor({ state: 'visible' });
+
+    // Complete an obsolete lookup only after the customer edits the field.
+    for (const [value, path] of [['slow-place', '/api/orgs/slow-place'], ['ABCD1234', '/api/tickets/ABCD1234']]) {
+      for (const status of [404, 200]) {
+        const pending = Promise.withResolvers();
+        await page.route('**' + path, pending.resolve, { times: 1 });
+        await page.fill('#code', value);
+        await page.press('#code', 'Enter');
+        const route = await pending.promise;
+        await page.fill('#code', 'new-place');
+        page.on('request', track);
+        const finished = page.waitForEvent('requestfinished', req => req.url().endsWith(path));
+        await route.fulfill({ status, json: {} });
+        await finished;
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        page.off('request', track);
+        assert.deepEqual(lookups, [], 'An obsolete ticket failure must not start a place lookup');
+        assert.equal(await error.isVisible(), false);
+        assert.equal(await page.inputValue('#code'), 'new-place');
+      }
+    }
     await page.fill('#code', ticket.code);
     await page.press('#code', 'Enter');
     await page.waitForURL('/t/' + ticket.code, { waitUntil: 'domcontentloaded' });

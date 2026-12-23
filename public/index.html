@@ -81,7 +81,15 @@ import { api, el, $, store, mountHeader, notice } from '/js/app.js';
 
 mountHeader('Home');
 
+// Ignore responses for earlier edits or submissions, even if the value changes back.
+let lookupVersion = 0;
+$('#code').addEventListener('input', () => {
+  lookupVersion++;
+  notice($('#find-error'), '');
+});
+
 $('#find').addEventListener('submit', async (event) => {
+  const version = ++lookupVersion;
   event.preventDefault();
   const value = $('#code').value.trim();
   if (!value) return;
@@ -91,17 +99,21 @@ $('#find').addEventListener('submit', async (event) => {
   if (/^[A-Z0-9]{8}$/.test(asCode)) {
     try {
       await api.get(`/api/tickets/${asCode}`);
+      if (version !== lookupVersion) return;
       location.href = `/t/${asCode}`;
       return;
     } catch { /* fall through and try it as a place name */ }
   }
 
+  if (version !== lookupVersion) return;
   const path = value.split(/[?#]/, 1)[0];
   const slug = path.toLowerCase().replace(/\/+$/, '').replace(/^.*\//, '').replace(/[^a-z0-9-]/g, '');
   try {
     await api.get(`/api/orgs/${slug}`);
+    if (version !== lookupVersion) return;
     location.href = `/join/${slug}`;
   } catch {
+    if (version !== lookupVersion) return;
     notice($('#find-error'), 'No token or place matched that. Check the code and try again.');
   }
 });
