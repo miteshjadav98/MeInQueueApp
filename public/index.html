@@ -24,11 +24,11 @@
     <form id="find" class="row" style="align-items: flex-end">
       <div class="field" style="flex: 1 1 240px; margin: 0">
         <label for="code">Token code or place link</label>
-        <input id="code" name="code" placeholder="e.g. K7QP2M4A or downtown-barbers" autocomplete="off" required>
+        <input id="code" name="code" aria-describedby="find-error" placeholder="e.g. K7QP2M4A or downtown-barbers" autocomplete="off" required>
       </div>
       <button class="primary" type="submit">Go</button>
     </form>
-    <div id="find-error" class="notice error" hidden></div>
+    <div role="alert" aria-atomic="true"><div id="find-error" class="notice error" hidden></div></div>
     <p class="hint small muted" style="margin-bottom:0">
       A token code is the 8-character code on your ticket. A place link is the shop's short name.
     </p>
@@ -81,11 +81,17 @@ import { api, el, $, store, mountHeader, notice } from '/js/app.js';
 
 mountHeader('Home');
 
+function showLookupError(message) {
+  if (message) $('#code').setAttribute('aria-invalid', 'true');
+  else $('#code').removeAttribute('aria-invalid');
+  notice($('#find-error'), message);
+}
+
 // Ignore responses for earlier edits or submissions, even if the value changes back.
 let lookupVersion = 0;
 $('#code').addEventListener('input', () => {
   lookupVersion++;
-  notice($('#find-error'), '');
+  showLookupError('');
 });
 
 $('#find').addEventListener('submit', async (event) => {
@@ -93,7 +99,7 @@ $('#find').addEventListener('submit', async (event) => {
   event.preventDefault();
   const value = $('#code').value.trim();
   if (!value) return;
-  notice($('#find-error'), '');
+  showLookupError('');
 
   const asCode = value.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (/^[A-Z0-9]{8}$/.test(asCode)) {
@@ -114,7 +120,7 @@ $('#find').addEventListener('submit', async (event) => {
     location.href = `/join/${slug}`;
   } catch {
     if (version !== lookupVersion) return;
-    notice($('#find-error'), 'No token or place matched that. Check the code and try again.');
+    showLookupError('No token or place matched that. Check the code and try again.');
   }
 });
 

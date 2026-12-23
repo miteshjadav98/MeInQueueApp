@@ -41,10 +41,23 @@ test('keyboard copy, permission fallback and cancellation in Chrome', { timeout:
       await page.waitForURL('/join/demo-shop', { waitUntil: 'domcontentloaded' });
     }
     await page.goto('/');
+    const lookup = page.getByRole('textbox', { name: 'Token code or place link' });
+    const alert = page.getByRole('alert').filter({ has: page.locator('#find-error') });
+    assert.equal(await alert.count(), 1, 'Alert is present before a failed lookup');
+    const cdp = await context.newCDPSession(page);
+    const lookupAX = async () => {
+      const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+      return nodes.find(node => node.role.value === 'textbox' && node.name?.value === 'Token code or place link');
+    };
     await page.fill('#code', 'missing-place/');
     await page.press('#code', 'Enter');
     await page.locator('#find-error').waitFor({ state: 'visible' });
     const error = page.locator('#find-error');
+    const message = await error.textContent();
+    assert.match(message, /No token or place matched/);
+    assert.equal(await alert.textContent(), message);
+    assert.equal((await lookupAX()).description?.value, message);
+    assert.equal(await lookup.getAttribute('aria-invalid'), 'true');
     const lookups = [];
     const track = req => {
       if (/\/api\/(orgs|tickets)\//.test(req.url())) lookups.push(req.url());
@@ -53,10 +66,15 @@ test('keyboard copy, permission fallback and cancellation in Chrome', { timeout:
     await page.fill('#code', 'still-missing');
     assert.equal(await error.isVisible(), false);
     assert.equal(await error.textContent(), '');
+    assert.equal(await lookup.getAttribute('aria-invalid'), null);
+    assert.equal((await lookupAX()).description?.value || '', '');
     assert.deepEqual(lookups, []);
     page.off('request', track);
     await page.press('#code', 'Enter');
     await error.waitFor({ state: 'visible' });
+
+    assert.equal((await lookupAX()).description?.value, message);
+    await cdp.detach();
 
     // Complete an obsolete lookup only after the customer edits the field.
     for (const [value, path] of [['slow-place', '/api/orgs/slow-place'], ['ABCD1234', '/api/tickets/ABCD1234']]) {
@@ -75,6 +93,7 @@ test('keyboard copy, permission fallback and cancellation in Chrome', { timeout:
         page.off('request', track);
         assert.deepEqual(lookups, [], 'An obsolete ticket failure must not start a place lookup');
         assert.equal(await error.isVisible(), false);
+        assert.equal(await lookup.getAttribute('aria-invalid'), null);
         assert.equal(await page.inputValue('#code'), 'new-place');
       }
     }
