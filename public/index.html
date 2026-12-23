@@ -41,6 +41,14 @@
 
   <section>
     <h2>Places using MeInQueue</h2>
+    <div class="row field" style="align-items:flex-end">
+      <div style="flex:1 1 220px">
+        <label for="place-search">Find a place by name or slug</label>
+        <input type="search" id="place-search" aria-controls="orgs">
+      </div>
+      <button type="button" id="clear-search">Clear</button>
+    </div>
+    <p id="no-matches" class="muted" role="status" hidden>No places match your search.</p>
     <div class="card" id="orgs"><p class="muted" style="margin:0">Loading…</p></div>
   </section>
 
@@ -140,6 +148,23 @@ if (recent.length) {
   }
 }
 
+const search = $('#place-search');
+const rows = [];
+function filterPlaces() {
+  const query = search.value.trim().toLowerCase();
+  for (const { row, org } of rows) {
+    row.hidden = !org.name.toLowerCase().includes(query) && !org.slug.toLowerCase().includes(query);
+  }
+  $('#no-matches').hidden = !rows.length || rows.some(({ row }) => !row.hidden);
+}
+
+search.addEventListener('input', filterPlaces);
+$('#clear-search').addEventListener('click', () => {
+  search.value = '';
+  filterPlaces();
+  search.focus();
+});
+
 try {
   const { orgs } = await api.get('/api/orgs');
   const host = $('#orgs');
@@ -149,16 +174,19 @@ try {
   } else {
     const list = el('ul', { class: 'queue' });
     for (const org of orgs) {
-      list.append(el('li', {}, [
+      const row = el('li', {}, [
         el('span', { class: 'who' }, [
           el('div', { class: 'name', text: org.name }),
           el('div', { class: 'meta', text: `${org.category === 'clinic' ? 'Clinic' : 'Shop'} · /${org.slug}` }),
         ]),
         el('a', { class: 'btn tiny', href: `/join/${org.slug}`, text: 'Queue' }),
         org.kind !== 'walkin' ? el('a', { class: 'btn tiny', href: `/book/${org.slug}`, text: 'Book' }) : null,
-      ]));
+      ]);
+      rows.push({ row, org });
+      list.append(row);
     }
     host.append(list);
+    filterPlaces();
   }
 } catch {
   $('#orgs').textContent = 'Could not load the list of places.';
